@@ -1,0 +1,4 @@
+onnxruntime>=1.20
+numpy
+pillow
+huggingface_hub
