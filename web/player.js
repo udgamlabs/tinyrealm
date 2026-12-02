@@ -87,83 +87,114 @@ async function getFile(name, onBytes) {
 }
 
 // ---- Page ----
+// Every world rests on a still frame until someone presses Play; nothing moves before that. Once one world flies, the
+// others stay still (dimmed) with "Fly this world". Phones and browsers without WebGPU can't fly it, so each still
+// offers "Watch it fly", which plays a real recording of the model in that world.
 const $ = (id) => document.getElementById(id)
-const status = (html) => { $('status').innerHTML = html }
-const progress = (frac) => {
-  $('progress').style.display = frac == null ? 'none' : 'block'
-  $('progress').firstElementChild.style.width = `${Math.round((frac || 0) * 100)}%`
+const MB_START = 92.4 + 25.6, MB_SEED = 25.6
+const st = {
+  can: 'unknown', // 'yes' | 'phone' | 'nogpu'
+  phase: 'rec',   // 'rec' (stills) | 'loading' | 'live' | 'error'
+  world: 0, watching: -1, fetching: -1, loaded: false, mb: 0, need: MB_START, fps: 0, err: '',
 }
 const tiles = WORLDS.map((w, i) => {
-  const b = document.createElement('button')
-  b.className = 'world'
-  b.setAttribute('aria-label', `Fly ${w.name} live`)
-  b.innerHTML = `<div class="screen">
-      <video src="rec/rec_w${i}.mp4" poster="worlds/start_w${i}.png" autoplay muted loop playsinline></video>
-      <canvas width="${RES}" height="${RES}"></canvas>
-      <span class="tag">Recording</span>
-    </div>
-    <div class="cap"><span class="name">${w.name}</span><span class="key">${i + 1}</span></div>`
-  b.onclick = () => fly(i)
-  $('worlds').appendChild(b)
-  return { el: b, canvas: b.querySelector('canvas'), video: b.querySelector('video'), tag: b.querySelector('.tag') }
+  const el = document.createElement('div')
+  el.className = 'world'
+  el.innerHTML = `<img src="worlds/poster_w${i}.jpg" alt="A frame of ${w.name}, made by TinyRealm" />
+    <canvas width="${RES}" height="${RES}" hidden></canvas>
+    <div class="chip"><span></span></div>
+    <div class="overlay" data-go><button class="go" type="button"></button><span class="sub" hidden>About ${Math.round(MB_START)} MB to start · runs on your own GPU</span></div>
+    <div class="overlay" data-msg hidden><div class="box" role="status"><span></span><div class="bar"><div></div></div></div></div>
+    <div class="holds" hidden>
+      <button class="hold" type="button" tabindex="-1" data-hold="a">◀ A</button>
+      <button class="hold" type="button" tabindex="-1" data-hold="w">▲ W</button>
+      <button class="hold" type="button" tabindex="-1" data-hold="s">▼ S</button>
+      <button class="hold" type="button" tabindex="-1" data-hold="d">D ▶</button>
+      <button class="hold" type="button" tabindex="-1" data-hold="space">Boost</button>
+      <button class="hold" type="button" tabindex="-1" data-again>R · again</button>
+    </div>`
+  $('worlds').appendChild(el)
+  const t = {
+    el, img: el.querySelector('img'), canvas: el.querySelector('canvas'), chip: el.querySelector('.chip span'),
+    go: el.querySelector('[data-go]'), goBtn: el.querySelector('.go'), sub: el.querySelector('.sub'),
+    msg: el.querySelector('[data-msg]'), msgText: el.querySelector('[data-msg] span'), msgBar: el.querySelector('.bar'),
+    msgFill: el.querySelector('.bar > div'), holds: el.querySelector('.holds'), video: null,
+  }
+  t.goBtn.onclick = () => (st.can === 'yes' ? fly(i) : watch(i))
+  return t
 })
 
-let can = null // null until checked, then true or a reason string
+function render() {
+  const live = st.phase === 'live'
+  tiles.forEach((t, i) => {
+    const active = i === st.world && st.phase !== 'rec'
+    const isLive = live && i === st.world
+    const watching = st.watching === i
+    t.el.classList.toggle('live', isLive)
+    t.canvas.hidden = !isLive
+    t.img.hidden = isLive || watching
+    t.img.classList.toggle('dim', live && !isLive)
+    if (watching && !t.video) {
+      t.video = document.createElement('video')
+      Object.assign(t.video, { src: `rec/rec_w${i}.mp4`, poster: `worlds/poster_w${i}.jpg`, autoplay: true, muted: true, loop: true, playsInline: true })
+      t.video.setAttribute('aria-label', `A recording of TinyRealm flying through ${WORLDS[i].name}`)
+      t.el.insertBefore(t.video, t.canvas)
+    }
+    if (!watching && t.video) { t.video.remove(); t.video = null }
+    t.chip.textContent = isLive
+      ? `Live on your GPU · ${WORLDS[i].name} · ${st.fetching === i || !st.fps ? '…' : `${st.fps.toFixed(0)} fps`}`
+      : watching ? `${WORLDS[i].name} · recording` : st.can === 'yes' ? `${WORLDS[i].name} · key ${i + 1}` : WORLDS[i].name
+    // The big button on each still
+    const fallback = st.can === 'phone' || st.can === 'nogpu'
+    const showGo = fallback ? !watching : st.can === 'yes' && !active && (st.phase === 'rec' || live || st.phase === 'error')
+    t.go.hidden = !showGo
+    t.goBtn.textContent = fallback ? '▶ Watch it fly' : live ? '▶ Fly this world' : '▶ Play it live'
+    t.sub.hidden = fallback || st.loaded
+    // Loading, world download and error messages
+    let msg = ''
+    if (active && st.phase === 'loading') msg = st.mb < st.need - 0.5 ? `Downloading the model… ${Math.min(st.mb, st.need).toFixed(0)} of ${st.need.toFixed(0)} MB` : 'Starting it on your GPU…'
+    else if (isLive && st.fetching === i) msg = `Loading this world… about ${Math.round(MB_SEED)} MB`
+    else if (active && st.phase === 'error') msg = `It couldn’t run here (${st.err}). It needs Chrome or Edge with WebGPU on a laptop or desktop.`
+    t.msg.hidden = !msg
+    t.msgText.textContent = msg
+    t.msgBar.hidden = !(active && st.phase === 'loading')
+    t.msgFill.style.width = `${Math.min(100, (st.mb / st.need) * 100).toFixed(1)}%`
+    t.holds.hidden = !isLive
+    t.el.tabIndex = isLive ? 0 : -1
+    t.el.setAttribute('aria-label', isLive ? `TinyRealm, live in ${WORLDS[i].name}. W A S D or arrows to steer, Space to boost, R to start again, 1 to 4 to change world.` : WORLDS[i].name)
+  })
+  $('keys').hidden = st.can === 'phone'
+}
+
+function watch(i) {
+  st.watching = i
+  render()
+}
+
 async function check() {
-  if (can !== null) return can
-  const coarse = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches
-  if (coarse) can = 'Playing live needs a desktop browser with WebGPU (Chrome or Edge). On this device you can watch the recordings; open this page on a laptop to fly.'
-  else if (!navigator.gpu) can = 'This browser has no WebGPU, so it can only show the recordings. Open this page in Chrome or Edge on a desktop to fly.'
-  else {
-    try { can = (await navigator.gpu.requestAdapter()) ? true : 'WebGPU is switched off or has no graphics adapter here, so only the recordings play. Try Chrome or Edge.' }
-    catch { can = 'WebGPU could not start here, so only the recordings play. Try Chrome or Edge.' }
+  const fine = matchMedia('(any-pointer: fine)').matches // a mouse or trackpad; phones and tablets have none
+  let gpu = false
+  if (fine && navigator.gpu) { try { gpu = !!(await navigator.gpu.requestAdapter()) } catch { gpu = false } }
+  st.can = !fine ? 'phone' : gpu ? 'yes' : 'nogpu'
+  if (st.can !== 'yes') {
+    $('note').hidden = false
+    $('note').textContent = st.can === 'phone'
+      ? 'On a phone you can watch a recording of each world. To fly one yourself, open this page in Chrome or Edge on a laptop or desktop.'
+      : 'Here you can watch a recording of each world. Flying one needs WebGPU: open this page in Chrome or Edge on a laptop or desktop.'
   }
-  if (can !== true) {
-    $('note').textContent = can
-    $('note').style.display = 'block'
-    $('controls').style.display = 'none'
-    status('Recordings of the model, captured live in Chrome.')
-  }
-  return can
+  render()
 }
 
 // ---- Model state ----
-let sess = null, loading = null, current = -1, k = null, v = null
-let playing = false, busy = false, epoch = 0, frame = 0, msAvg = 0, counted = false
+let sess = null, loading = null, k = null, v = null
+let busy = false, epoch = 0, frame = 0, msAvg = 0, counted = false
 const seeds = new Map()
 const keys = new Set()
 const noise = new Uint16Array(Z_CH * 16 * 16), act = new Uint16Array(5)
 
-async function loadModel() {
-  if (sess) return
-  if (!loading) loading = (async () => {
-    const t0 = performance.now()
-    let cfgOk = true
-    try { await fetch(BASE + 'config.json', { credentials: 'omit' }) } catch { cfgOk = false }
-    progress(0)
-    const { buf, cached } = await getFile(MODEL_FILE, (n) => {
-      progress(n / 92.4e6)
-      status(`Downloading the model: <b>${Math.round(n / 1e6)} of 92 MB</b> (once; kept in your browser)`)
-    })
-    status('Starting the model on your graphics chip...')
-    sess = await ort.InferenceSession.create(new Uint8Array(buf), {
-      executionProviders: ['webgpu'],
-      graphOptimizationLevel: 'all',
-      preferredOutputLocation: { next_k: 'gpu-buffer', next_v: 'gpu-buffer' },
-    })
-    count('load', cfgOk, cached ? 'cache' : 'download')
-    console.info(`[TinyRealm] model ready in ${((performance.now() - t0) / 1000).toFixed(1)} s (${cached ? 'cache' : 'download'})`)
-  })()
-  try { await loading } catch (e) { loading = null; count('load', false); throw e }
-}
-
-async function loadSeed(i) {
+async function loadSeed(i, onBytes) {
   if (seeds.has(i)) return seeds.get(i)
-  progress(0)
-  const { buf } = await getFile(WORLDS[i].seed, (n) => {
-    progress(n / 25.56e6)
-    status(`Downloading ${WORLDS[i].name}: <b>${Math.round(n / 1e6)} of 26 MB</b>`)
-  })
+  const { buf } = await getFile(WORLDS[i].seed, onBytes)
   const half = buf.byteLength / 2
   const pair = { k: new Uint16Array(buf, 0, half / 2), v: new Uint16Array(buf, half, half / 2) }
   seeds.set(i, pair)
@@ -172,39 +203,51 @@ async function loadSeed(i) {
 
 function drop(t) { if (t && t.location === 'gpu-buffer') t.dispose() }
 
+// First press: download and start the model, then fly. Later presses (or 1–4, R): switch world or start again.
 async function fly(i) {
-  if ((await check()) !== true) return
+  if (st.can !== 'yes') return
   const my = ++epoch
-  playing = false
-  tiles.forEach((t, j) => {
-    const on = j === i
-    t.el.classList.toggle('live', on)
-    t.tag.textContent = on ? 'Loading' : 'Recording'
-    if (!on && t.video.paused) t.video.play().catch(() => {})
-  })
+  const first = !sess
+  st.world = i
+  if (first) { st.phase = 'loading'; st.mb = 0; st.need = MB_START } else st.fetching = seeds.has(i) ? -1 : i
+  render()
   try {
-    await loadModel()
-    const pair = await loadSeed(i)
+    if (first) {
+      // The model and the first world download together, so the bar counts both.
+      let mbModel = 0, mbSeed = 0
+      const seedP = loadSeed(i, (n) => { mbSeed = n / 1e6; st.mb = mbModel + mbSeed; render() })
+      const modelP = (async () => {
+        if (!loading) loading = (async () => {
+          let cfgOk = true
+          try { await fetch(BASE + 'config.json', { credentials: 'omit' }) } catch { cfgOk = false }
+          const { buf, cached } = await getFile(MODEL_FILE, (n) => { mbModel = n / 1e6; st.mb = mbModel + mbSeed; render() })
+          st.mb = st.need; render()
+          sess = await ort.InferenceSession.create(new Uint8Array(buf), {
+            executionProviders: ['webgpu'], graphOptimizationLevel: 'all', logSeverityLevel: 3,
+            preferredOutputLocation: { next_k: 'gpu-buffer', next_v: 'gpu-buffer' },
+          })
+          count('load', cfgOk, cached ? 'cache' : 'download')
+        })()
+        try { await loading } catch (e) { loading = null; count('load', false); throw e }
+      })()
+      await Promise.all([seedP, modelP])
+    }
+    const pair = await loadSeed(i, () => {})
     if (my !== epoch) return
-    progress(null)
     if (!busy) { drop(k); drop(v) }
     k = new ort.Tensor('float16', pair.k.slice(), KV_SHAPE)
     v = new ort.Tensor('float16', pair.v.slice(), KV_SHAPE)
-    current = i; frame = 0; msAvg = 0; counted = false; rng = 1337 + i * 97
+    frame = 0; msAvg = 0; counted = false; rng = 1337 + i * 97
+    st.phase = 'live'; st.fetching = -1; st.loaded = true; st.fps = 0
+    render()
     const t = tiles[i]
-    t.video.pause()
-    const img = new Image()
-    img.onload = () => { if (my === epoch) t.canvas.getContext('2d').drawImage(img, 0, 0, RES, RES) }
-    img.src = `worlds/start_w${i}.png`
-    t.tag.textContent = 'Live'
-    status(`<b>${WORLDS[i].name}</b>, live. Hold <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the arrows to steer, <kbd>Space</kbd> to boost.`)
-    playing = true
+    t.canvas.getContext('2d').drawImage(t.img, 0, 0, RES, RES) // the still frame until the first new frame arrives
+    t.el.focus({ preventScroll: true })
     loop(my)
   } catch (e) {
-    progress(null)
-    tiles[i].tag.textContent = 'Recording'
-    tiles[i].el.classList.remove('live')
-    status(`Could not start: ${e.message}`)
+    if (my !== epoch) return
+    st.phase = 'error'; st.err = e.message; st.fetching = -1
+    render()
     console.error(e)
   }
 }
@@ -235,14 +278,15 @@ async function step(my) {
     drop(inK); drop(inV)
     if (my !== epoch) { drop(out.next_k); drop(out.next_v); return } // the world changed while this frame ran
     k = out.next_k; v = out.next_v
-    draw(tiles[current].canvas, rgb)
+    draw(tiles[st.world].canvas, rgb)
     frame++
     msAvg = msAvg ? msAvg * 0.85 + dt * 0.15 : dt
-    $('meter').textContent = `${(1000 / msAvg).toFixed(1)} fps · frame ${frame}`
+    if (frame % 10 === 0) { st.fps = 1000 / msAvg; render() }
+    window.__TR_LIVE = { world: WORLDS[st.world].name, frame, fps: +(1000 / msAvg).toFixed(1) }
     if (!counted) { counted = true; count('run', true) }
   } catch (e) {
-    playing = false
-    status(`Stopped: ${e.message}`)
+    st.phase = 'error'; st.err = e.message
+    render()
     count('run', false)
     console.error(e)
   } finally {
@@ -264,35 +308,37 @@ function draw(canvas, buf) {
 }
 
 async function loop(my) {
-  while (playing && my === epoch) {
+  while (st.phase === 'live' && my === epoch) {
     await step(my)
     await new Promise((r) => requestAnimationFrame(r))
   }
 }
 
-// ---- Keys and hold buttons ----
+// ---- Keys (only while a world is flying) and the hold buttons on the live picture ----
 const MAP = { arrowleft: 'a', arrowright: 'd', arrowup: 'w', arrowdown: 's', ' ': 'space', shift: 'space' }
 addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return
+  if (st.phase !== 'live' || e.metaKey || e.ctrlKey || e.altKey) return
   const key = e.key.toLowerCase()
   if (['1', '2', '3', '4'].includes(key)) { fly(+key - 1); return }
-  if (key === 'r') { if (current >= 0) fly(current); return }
+  if (key === 'r') { fly(st.world); return }
   const m = MAP[key] || key
-  if (['w', 'a', 's', 'd', 'q', 'e', 'space'].includes(m)) { e.preventDefault(); keys.add(m) }
+  if (['w', 'a', 's', 'd', 'q', 'e', 'space'].includes(m)) { e.preventDefault(); keys.add(m); syncHolds() }
 })
 addEventListener('keyup', (e) => {
   const m = MAP[e.key.toLowerCase()] || e.key.toLowerCase()
-  if (m === 'space') e.preventDefault() // stop Space from also clicking a focused world tile
-  keys.delete(m)
+  if (m === 'space' && st.phase === 'live') e.preventDefault() // stop Space from also pressing a focused button
+  keys.delete(m); syncHolds()
 })
-addEventListener('blur', () => keys.clear())
+addEventListener('blur', () => { keys.clear(); syncHolds() })
+function syncHolds() {
+  document.querySelectorAll('[data-hold]').forEach((b) => b.classList.toggle('on', keys.has(b.dataset.hold)))
+}
 document.querySelectorAll('[data-hold]').forEach((b) => {
   const key = b.dataset.hold
-  const down = (e) => { e.preventDefault(); keys.add(key); b.classList.add('on') }
-  const up = () => { keys.delete(key); b.classList.remove('on') }
-  b.addEventListener('pointerdown', down)
-  ;['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, up))
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); keys.add(key); syncHolds() })
+  ;['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, () => { keys.delete(key); syncHolds() }))
 })
-$('restart').onclick = () => { if (current >= 0) fly(current) }
+document.querySelectorAll('[data-again]').forEach((b) => { b.onclick = () => fly(st.world) })
 
+render()
 check()

@@ -26,10 +26,10 @@ git clone https://github.com/udgamlabs/tinyrealm && cd tinyrealm/web
 python3 -m http.server 8000
 ```
 
-Open http://localhost:8000 in Chrome or Edge on a desktop and click a world. The model (92 MB) and the world's starting
+Open http://localhost:8000 in Chrome or Edge on a desktop and press **Play it live** on a world. The model (92 MB) and the world's starting
 memory (26 MB) download from Hugging Face once and stay in the browser's cache. Keys: **W S** climb and dive, **A D** or
 the arrows turn, **Q E** slide, **Space** boost, **R** start again, **1–4** pick a world. Phones and browsers without
-WebGPU see recordings of the model instead.
+WebGPU can tap **Watch it fly** to see a recording of the model in each world.
 
 To serve the model files yourself, put them in a folder and open the player with `?base=<that folder's URL>/`.
 

@@ -10,47 +10,47 @@
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=IBM+Plex+Mono&family=Newsreader:opsz,wght@6..72,500&display=swap" rel="stylesheet" />
 <style>
   :root {
-    --ink: #1C1B18; --ink-90: #34332F; --graphite: #5E5C57; --rule: #E6E3DC; --paper: #FAF6EE; --white: #FFFFFF;
-    --deep: #8A4F2A; --base: #F5C3A5; --tint: #FBE4D6; --light: #F9D6C0;
+    --ink: #1C1B18; --ink-90: #34332F; --graphite: #5E5C57; --paper: #FAF6EE; --ivory: #F3EFE6; --white: #FFFFFF;
+    --deep: #8A4F2A; --base: #F5C3A5; --tint: #FBE4D6;
+    --veil: rgba(28, 27, 24, .72); --veil-strong: rgba(28, 27, 24, .86);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--paper); color: var(--ink); }
   body { font-family: 'Figtree', 'Helvetica Neue', Arial, sans-serif; font-size: 16px; line-height: 1.5; }
+  [hidden] { display: none !important; }
   .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 16px 40px; }
   .pill { display: inline-block; border-radius: 999px; background: var(--tint); color: var(--ink); padding: 4px 12px; font-size: 14px; font-weight: 500; }
   h1 { font-family: 'Newsreader', Georgia, serif; font-weight: 500; letter-spacing: -0.02em; font-size: clamp(40px, 7vw, 64px); line-height: 1.02; margin: 14px 0 8px; }
   .line { max-width: 720px; font-size: 18px; color: var(--ink-90); margin: 0 0 22px; }
-  .panel { background: var(--tint); border-radius: 44px; padding: 20px; }
+  .panel { background: var(--tint); border-radius: 44px; padding: 24px; }
   @media (max-width: 640px) { .panel { border-radius: 28px; padding: 12px; } }
-  .worlds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  @media (max-width: 860px) { .worlds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .world { position: relative; padding: 0; border: 0; background: var(--white); border-radius: 28px; overflow: hidden; cursor: pointer; text-align: left; font: inherit; color: inherit; }
-  .world .screen { position: relative; aspect-ratio: 1; background: var(--ink); }
-  .world video, .world img, .world canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-  .world canvas { display: none; }
-  .world.live canvas { display: block; }
-  .world .cap { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px 12px; }
-  .world .name { font-weight: 600; font-size: 15px; }
-  .world .key { font-family: 'IBM Plex Mono', Menlo, monospace; font-size: 13px; color: var(--graphite); }
-  .world .tag { position: absolute; left: 10px; top: 10px; background: var(--white); color: var(--ink); border-radius: 999px; padding: 2px 10px; font-size: 13px; font-weight: 500; }
-  .world.live { outline: 3px solid var(--deep); outline-offset: -3px; }
-  .world:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
-  .status { font-size: 15px; color: var(--ink-90); min-height: 24px; }
-  .status b { font-weight: 600; }
-  .meter { font-family: 'IBM Plex Mono', Menlo, monospace; font-size: 14px; color: var(--graphite); }
-  .progress { height: 8px; background: var(--white); border-radius: 999px; overflow: hidden; margin-top: 10px; display: none; }
-  .progress > div { height: 100%; width: 0; background: var(--deep); transition: width 120ms linear; }
-  .controls { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: start; margin-top: 18px; }
-  @media (max-width: 640px) { .controls { grid-template-columns: 1fr; } }
-  .pad { display: grid; grid-template-columns: repeat(3, 64px); gap: 8px; }
-  .btn { border: 0; border-radius: 999px; background: var(--white); color: var(--ink); font: inherit; font-weight: 500; font-size: 14px; padding: 10px 14px; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
-  .btn.on { background: var(--base); }
-  .btn.primary { background: var(--ink); color: var(--white); }
-  .pad .btn { padding: 12px 0; }
-  .keys { font-size: 15px; color: var(--ink-90); }
-  kbd { font-family: 'IBM Plex Mono', Menlo, monospace; font-size: 13px; background: var(--white); border-radius: 12px; padding: 1px 8px; }
-  .note { margin-top: 16px; background: var(--white); border-radius: 28px; padding: 16px 20px; font-size: 15px; color: var(--ink-90); display: none; }
+
+  .note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; background: var(--white); border-radius: 28px; padding: 14px 20px; font-size: 15px; color: var(--ink-90); margin-bottom: 14px; }
+  .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 15px; color: var(--ink-90); margin: 0 4px 14px; }
+  .keys b { color: var(--ink); font-weight: 600; }
+  .keys span { display: inline-flex; align-items: center; gap: 8px; }
+  kbd { font-family: 'IBM Plex Mono', Menlo, monospace; font-size: 13px; background: var(--white); color: var(--ink); border-radius: 12px; padding: 3px 10px; }
+
+  .worlds { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  @media (min-width: 700px) { .worlds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .world { position: relative; aspect-ratio: 1; border-radius: 28px; overflow: hidden; background: var(--ink); outline: none; }
+  .world.live { box-shadow: 0 0 0 3px var(--deep); }
+  .world img, .world video, .world canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .world img.dim { opacity: .6; }
+  .chip { position: absolute; left: 14px; top: 14px; right: 14px; }
+  .chip span { display: inline-block; border-radius: 999px; background: var(--veil); color: var(--ivory); padding: 5px 12px; font-size: 14px; }
+  .overlay { position: absolute; left: 12px; right: 12px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+  .go { border: 0; border-radius: 999px; background: var(--ivory); color: var(--ink); font: inherit; font-weight: 600; font-size: 18px; padding: 12px 26px; cursor: pointer; }
+  .go:hover { background: var(--white); }
+  .go:focus-visible { outline: 3px solid var(--base); outline-offset: 2px; }
+  .sub { border-radius: 999px; background: rgba(28, 27, 24, .6); color: var(--ivory); padding: 5px 12px; font-size: 13px; }
+  .box { width: 100%; max-width: 360px; border-radius: 20px; background: var(--veil-strong); color: var(--ivory); padding: 14px 18px; font-size: 15px; text-align: left; }
+  .bar { height: 8px; border-radius: 999px; background: #3F3C36; overflow: hidden; margin-top: 10px; }
+  .bar > div { height: 100%; width: 0; border-radius: 999px; background: var(--ivory); }
+  .holds { position: absolute; left: 8px; right: 8px; bottom: 10px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .hold { border: 0; border-radius: 999px; background: rgba(28, 27, 24, .78); color: var(--ivory); font: inherit; font-weight: 600; font-size: 14px; padding: 8px 14px; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
+  .hold.on { background: var(--ivory); color: var(--ink); }
+
   .foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-top: 28px; font-size: 14px; color: var(--graphite); }
   .foot a { color: var(--deep); }
   .foot img { height: 28px; width: auto; display: block; }
@@ -60,36 +60,18 @@
 <div class="wrap">
   <span class="pill">World model · 45M parameters</span>
   <h1>TinyRealm</h1>
-  <p class="line">Fly through four worlds that a 45M model imagines frame by frame, live in your browser. No game engine: every pixel comes from the model.</p>
+  <p class="line">You steer. The model dreams the next frame. There is no game engine here: every pixel of these four worlds comes from a 45M model running on your own graphics chip.</p>
 
   <div class="panel">
+    <div class="note" id="note" hidden></div>
+    <div class="keys" id="keys">
+      <b>Controls</b>
+      <span><kbd>W A S D</kbd> or arrows · steer and climb</span>
+      <span><kbd>Space</kbd> boost</span>
+      <span><kbd>R</kbd> start again</span>
+      <span><kbd>1–4</kbd> change world</span>
+    </div>
     <div class="worlds" id="worlds"></div>
-    <div class="progress" id="progress"><div></div></div>
-    <div class="bar">
-      <div class="status" id="status">Each world starts as a recording of the model. Click one to fly it live.</div>
-      <div class="meter" id="meter"></div>
-    </div>
-    <div class="controls" id="controls">
-      <div class="keys">
-        <kbd>W</kbd> <kbd>S</kbd> climb and dive · <kbd>A</kbd> <kbd>D</kbd> or arrows turn · <kbd>Q</kbd> <kbd>E</kbd> slide ·
-        <kbd>Space</kbd> boost · <kbd>R</kbd> start again · <kbd>1</kbd>–<kbd>4</kbd> pick a world
-      </div>
-      <div>
-        <div class="pad">
-          <button class="btn" data-hold="q">Q</button>
-          <button class="btn" data-hold="w">Up</button>
-          <button class="btn" data-hold="e">E</button>
-          <button class="btn" data-hold="a">Left</button>
-          <button class="btn" data-hold="s">Down</button>
-          <button class="btn" data-hold="d">Right</button>
-        </div>
-        <div style="display:flex; gap:8px; margin-top:8px;">
-          <button class="btn" data-hold="space" style="flex:1">Boost</button>
-          <button class="btn" id="restart">Restart</button>
-        </div>
-      </div>
-    </div>
-    <div class="note" id="note"></div>
   </div>
 
   <div class="foot">
