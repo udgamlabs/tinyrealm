@@ -263,11 +263,12 @@ async function step(my) {
   if (!sess || !k || busy) return
   busy = true
   const inK = k, inV = v
+  let out, freed = false
   try {
     action().forEach((x, j) => { act[j] = toF16(x) })
     fillNoise(noise)
     const t0 = performance.now()
-    const out = await sess.run({
+    out = await sess.run({
       noise: new ort.Tensor('float16', noise, [1, Z_CH, 16, 16]),
       action: new ort.Tensor('float16', act, [1, 5]),
       k_cache: inK,
@@ -275,7 +276,7 @@ async function step(my) {
     })
     const rgb = await out.rgb.getData()
     const dt = performance.now() - t0
-    drop(inK); drop(inV)
+    drop(inK); drop(inV); freed = true
     if (my !== epoch) { drop(out.next_k); drop(out.next_v); return } // the world changed while this frame ran
     k = out.next_k; v = out.next_v
     draw(tiles[st.world].canvas, rgb)
@@ -285,6 +286,15 @@ async function step(my) {
     window.__TR_LIVE = { world: WORLDS[st.world].name, frame, fps: +(1000 / msAvg).toFixed(1) }
     if (!counted) { counted = true; count('run', true) }
   } catch (e) {
+    // inK/inV are GPU-buffer tensors from the previous frame; out.next_k/out.next_v are newly
+    // allocated ones. Neither gets freed by the success path when we land here, so free them
+    // once (guarded by `freed`, set right after the success-path dispose) and clear k/v so a
+    // later retry through fly() doesn't dispose them a second time.
+    if (!freed) {
+      drop(inK); drop(inV)
+      if (out) { drop(out.next_k); drop(out.next_v) }
+      k = null; v = null
+    }
     st.phase = 'error'; st.err = e.message
     render()
     count('run', false)
